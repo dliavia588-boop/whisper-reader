@@ -71,7 +71,6 @@
       background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
     }
 
-    /* ЭКРАНЫ */
     .screen { display: none; min-height: 100vh; }
     .screen.active { display: block; }
 
@@ -119,6 +118,7 @@
       cursor: pointer;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
       transition: transform 0.1s, background 0.2s;
     }
@@ -128,6 +128,11 @@
       color: #161214;
       border-color: transparent;
       font-weight: 600;
+    }
+    .btn-danger {
+      background: rgba(214, 90, 108, 0.16);
+      color: #ff9aa8;
+      border-color: rgba(214, 90, 108, 0.35);
     }
     .btn-icon { padding: 7px 10px; }
 
@@ -196,7 +201,7 @@
     .reader-stage {
       position: relative;
       min-height: calc(100vh - 112px);
-      padding: 18px 0 110px;
+      padding: 18px 0 130px;
       display: flex;
       justify-content: center;
     }
@@ -262,7 +267,7 @@
     .field-sticker.selected {
       outline: 1.5px dashed var(--accent);
       border-radius: 10px;
-      background: rgba(255,255,255,0.06);
+      background: rgba(255,255,255,0.08);
       z-index: 25;
     }
     .field-sticker img, .field-sticker video, .field-sticker .lottie-box {
@@ -397,6 +402,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
     }
 
     /* КАРТОЧКА ЗАМЕТКИ / ГЛОССАРИЯ ПОВЕРХ ТЕКСТА */
@@ -447,10 +453,10 @@
       width: 100%; height: 100%; object-fit: contain;
     }
 
-    /* КОНТРОЛЛЕР ПОВОРОТА ВЫБРАННОГО СТИКЕРА */
+    /* КОНТРОЛЛЕР ПОВОРОТА ВЫБРАННОГО СТИКЕРА (АДАПТИВНЫЙ ПОД МОБИЛКУ) */
     .sticker-controls {
       position: fixed;
-      bottom: 72px;
+      bottom: calc(68px + env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
       z-index: 65;
@@ -458,16 +464,28 @@
       border: 1px solid var(--accent);
       border-radius: 16px;
       padding: 10px 12px;
-      width: 92%;
+      width: 94%;
       max-width: 440px;
       display: none;
       flex-direction: column;
       gap: 8px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.65);
     }
     .sticker-controls.show { display: flex; }
-    .ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
-    input[type="range"] { flex: 1; accent-color: var(--accent); }
+    .ctrl-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      width: 100%;
+    }
+    .ctrl-label { white-space: nowrap; flex-shrink: 0; }
+    input[type="range"] {
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      accent-color: var(--accent);
+    }
 
     /* КАРДИОГРАММА ГЛАВ */
     .toc-item {
@@ -497,6 +515,12 @@
       border-radius: 999px;
       font-size: 12px;
       cursor: pointer;
+    }
+    .chip.active-tab {
+      background: var(--accent);
+      color: #161214;
+      border-color: transparent;
+      font-weight: 600;
     }
   </style>
 </head>
@@ -538,12 +562,12 @@
       <button class="btn btn-icon" id="bookmarkBtn" onclick="toggleBookmark()" title="Закладка">🔖</button>
     </div>
 
-    <div id="readerStage" class="reader-stage">
+    <div id="readerStage" class="reader-stage" onclick="handleStageBackgroundTap(event)">
       <div id="readerColumn" class="reader-column"></div>
     </div>
 
     <!-- Навигация по главам внизу текста -->
-    <div style="display:flex; justify-content:space-between; max-width:540px; margin:0 auto 90px; padding:0 16px;">
+    <div style="display:flex; justify-content:space-between; max-width:540px; margin:0 auto 100px; padding:0 16px;">
       <button class="btn" onclick="prevChapter()">← Пред. глава</button>
       <button class="btn btn-accent" onclick="nextChapter()">След. глава →</button>
     </div>
@@ -557,19 +581,21 @@
     </div>
 
     <!-- Контроллер выбранного стикера на полях -->
-    <div id="stickerControls" class="sticker-controls">
+    <div id="stickerControls" class="sticker-controls" onclick="event.stopPropagation()">
       <div class="ctrl-row">
-        <span>Поворот: <b id="angleVal">0°</b></span>
+        <span class="ctrl-label">Поворот: <b id="angleVal">0°</b></span>
         <input type="range" id="stickerAngleSlider" min="-180" max="180" value="0" oninput="updateSelectedSticker('angle', this.value)" />
-        <button class="btn" style="padding:4px 8px;" onclick="flipStickerSide()">⇄ Поле</button>
+        <button class="btn" style="padding:5px 9px; flex-shrink:0;" onclick="flipStickerSide()">⇄ Поле</button>
       </div>
       <div class="ctrl-row">
-        <span>Сдвиг Y</span>
+        <span class="ctrl-label">Y</span>
         <input type="range" id="stickerYSlider" min="-20" max="140" value="0" oninput="updateSelectedSticker('offsetY', this.value)" />
-        <span>Размер</span>
+        <span class="ctrl-label">Размер</span>
         <input type="range" id="stickerScaleSlider" min="36" max="96" value="56" oninput="updateSelectedSticker('size', this.value)" />
-        <button class="btn" style="padding:4px 8px; color:#ff8a9b;" onclick="deleteSelectedSticker()">🗑</button>
-        <button class="btn btn-accent" style="padding:4px 9px;" onclick="deselectSticker()">Готово</button>
+      </div>
+      <div class="ctrl-row" style="justify-content:space-between; margin-top:2px;">
+        <button class="btn btn-danger" style="padding:6px 11px; font-size:12px;" onclick="deleteSelectedSticker()">🗑 Удалить стикер</button>
+        <button class="btn btn-accent" style="padding:6px 14px; font-size:12px;" onclick="deselectSticker()">✓ Готово</button>
       </div>
     </div>
 
@@ -578,7 +604,7 @@
       <button class="dock-btn" onclick="openTocModal()"><span class="ico">📑</span>Главы</button>
       <button class="dock-btn" id="pencilCaseBtn" onclick="openStickerModal()"><span class="ico">🧸</span>Пенал</button>
       <button class="dock-btn" onclick="openReviewNotepad()"><span class="ico">📝</span>Блокнот</button>
-      <button class="dock-btn" onclick="openQuotesModal()"><span class="ico">💬</span>Цитаты</button>
+      <button class="dock-btn" onclick="openQuotesModal('quotes')"><span class="ico">💬</span>Цитаты</button>
       <button class="dock-btn" onclick="openThemeModal()"><span class="ico">🎨</span>Вид</button>
     </div>
   </div>
@@ -610,7 +636,7 @@
     let appState = {
       books: [],
       stickers: [],
-      stickerCache: {}, // file_id -> { dataUrl, isAnimated, isVideo }
+      stickerCache: {},
       settings: {
         theme: 'bordeaux',
         fontSize: 17,
@@ -619,21 +645,21 @@
         paperTexture: true,
         customMarkers: [...DEFAULT_MARKERS]
       },
-      currentBook: null,     // метаданные из таблицы
-      parsedChapters: [],    // [{ title, paragraphs: [] }]
+      currentBook: null,
+      parsedChapters: [],
       bookDetails: {
-        pinNotes: [],        // [{ id, ch, pIdx, snippet, text }]
-        quotes: [],          // [{ id, ch, pIdx, text, markerId }]
-        glossary: [],        // [{ id, term, stem, note }]
-        bookmarks: [],       // [{ ch, pIdx, label }]
-        stickers: []         // [{ id, ch, pIdx, side, offsetY, angle, size, file_id, emoji, is_animated, is_video }]
+        pinNotes: [],
+        quotes: [],
+        glossary: [],
+        bookmarks: [],
+        stickers: []
       },
-      activePencilSticker: null, // выбранный из пенала стикер для наклейки
+      activePencilSticker: null,
       selectedFieldStickerId: null,
       saveTimer: null
     };
 
-    /* ======================== INDEXED DB (ЛОКАЛЬНЫЙ КЭШ КНИГ И СТИКЕРОВ) ======================== */
+    /* ======================== INDEXED DB ======================== */
     const idb = {
       db: null,
       init() {
@@ -709,7 +735,6 @@
       applyVisualSettings();
       await syncFromCloud();
 
-      // Если открыли по кнопке из Telegram "?book=bk_..."
       const params = new URLSearchParams(location.search);
       const targetBook = params.get('book');
       if (targetBook && appState.books.some(b => b.bookId === targetBook)) {
@@ -751,7 +776,6 @@
         }
         statusEl.textContent = `Книг на полке: ${appState.books.length}`;
       } else {
-        // Офлайн-резерв
         appState.books = JSON.parse(localStorage.getItem('wp_books_cache') || '[]');
         statusEl.textContent = appState.books.length
           ? `Локальная полка (${appState.books.length})`
@@ -806,7 +830,6 @@
           </div>`;
         grid.appendChild(card);
 
-        // Если обложка хранится на Диске ("drive:ID"), подгружаем и кэшируем
         if (b.coverData && b.coverData.startsWith('drive:')) {
           resolveDriveCover(b.bookId, b.coverData);
         }
@@ -846,7 +869,6 @@
       document.getElementById('readerBookTitle').textContent = bookMeta.title;
       document.getElementById('readerColumn').innerHTML = '<div style="text-align:center; padding:60px 0; color:var(--text-muted);">Открываем страницы...</div>';
 
-      // 1. Загружаем текст книги из IndexedDB или с Google Диска
       let chapters = await idb.get('books', 'chapters_' + bookId);
       if (!chapters && bookMeta.driveFileId) {
         const dl = await callGas('downloadBookFile', { driveFileId: bookMeta.driveFileId });
@@ -861,7 +883,6 @@
         ? chapters
         : [{ title: bookMeta.title, paragraphs: ['Не удалось прочитать текст файла. Попробуй перезагрузить файл в формате .fb2, .epub или .txt.'] }];
 
-      // 2. Загружаем заметки, цитаты, глоссарий и стикеры из облака
       const stateRes = await callGas('getBookState', { bookId });
       if (stateRes && stateRes.ok && stateRes.state) {
         appState.bookDetails = {
@@ -928,20 +949,19 @@
     async function parseBookFromBase64(base64, fileName) {
       const lower = fileName.toLowerCase();
       const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-      let title = fileName.replace(/\.(fb2|epub|txt|zip)$/i, '');
+      let title = fileName.replace(/\.(fb2\.zip|fb2|epub|txt|zip)$/i, '');
       let author = 'Неизвестный автор';
       let coverData = '';
       let chapters = [];
 
-            if (lower.endsWith('.zip') && !lower.endsWith('.epub')) {
+      if (lower.endsWith('.zip') && !lower.endsWith('.epub')) {
         const zip = await JSZip.loadAsync(bytes);
         const innerName = Object.keys(zip.files).find(n => /\.(fb2|epub|txt)$/i.test(n) && !zip.files[n].dir);
         if (innerName) {
           const innerB64 = await zip.file(innerName).async('base64');
           return parseBookFromBase64(innerB64, innerName);
         }
-            }
-      
+      }
 
       if (lower.endsWith('.epub')) {
         const zip = await JSZip.loadAsync(bytes);
@@ -1034,7 +1054,6 @@
         row.className = 'para-row';
         row.dataset.pidx = pIdx;
 
-        // Левое и правое поля для наклейки стикеров
         const leftZone = document.createElement('div');
         leftZone.className = 'margin-zone left';
         leftZone.onclick = (e) => handleMarginTap(e, pIdx, 'left');
@@ -1054,7 +1073,6 @@
         col.appendChild(row);
       });
 
-      // Отрисовка наклеенных стикеров этой главы
       renderChapterFieldStickers(chIdx);
       updateBookmarkIcon();
 
@@ -1079,21 +1097,24 @@
         if (html.includes(escQuote)) {
           html = html.replace(
             escQuote,
-            `<span class="quote-hl" style="background:${marker.color}38; border-bottom:1.5px solid ${marker.color};" onclick="openQuotesModal()">${escQuote}</span>`
+            `<span class="quote-hl" style="background:${marker.color}38; border-bottom:1.5px solid ${marker.color};" onclick="event.stopPropagation(); openSingleQuoteCard('${q.id}')">${escQuote}</span>`
           );
         }
       });
 
-      // 2. Глоссарий с пунктирным подчёркиванием по основе слова
+      // 2. Глоссарий с пунктирным подчёркиванием (безопасно, только по тексту вне HTML-тегов)
       (appState.bookDetails.glossary || []).forEach(g => {
         if (!g.stem || g.stem.length < 3) return;
         const rx = new RegExp(`(^|[^а-яА-ЯёЁa-zA-Z])(${escapeRegex(g.stem)}[а-яА-ЯёЁa-zA-Z]{0,4})`, 'gi');
-        html = html.replace(rx, (m, p1, word) => {
-          return `${p1}<span class="glossary-term" onclick="event.stopPropagation(); openGlossaryCard('${g.id}')">${word}</span>`;
-        });
+        html = html.split(/(<[^>]+>)/g).map(part => {
+          if (part.startsWith('<')) return part;
+          return part.replace(rx, (m, p1, word) => {
+            return `${p1}<span class="glossary-term" onclick="event.stopPropagation(); openGlossaryCard('${g.id}')">${word}</span>`;
+          });
+        }).join('');
       });
 
-      // 3. Перевёрнутые капельки заметок в конце или после нужного фрагмента
+      // 3. Перевёрнутые капельки заметок
       const pins = appState.bookDetails.pinNotes.filter(n => n.ch === chIdx && n.pIdx === pIdx);
       if (pins.length > 0) {
         const label = pins.length > 1 ? pins.length : '💧';
@@ -1207,6 +1228,36 @@
       tg?.HapticFeedback?.notificationOccurred('success');
     }
 
+    function openSingleQuoteCard(quoteId) {
+      const q = (appState.bookDetails.quotes || []).find(x => x.id === quoteId);
+      if (!q) return;
+      const markers = appState.settings.customMarkers || DEFAULT_MARKERS;
+      const m = markers.find(x => x.id === q.markerId) || markers[0];
+
+      openPopup(`
+        <h3 class="sheet-title" style="color:${m.color};">💬 ${escapeHtml(m.name)}</h3>
+        <div style="font-size:14px; font-style:italic; line-height:1.55; margin-bottom:14px; background:var(--bg-panel); padding:10px 12px; border-radius:12px;">«${escapeHtml(q.text)}»</div>
+        <div style="display:flex; justify-content:space-between; gap:8px;">
+          <button class="btn btn-danger" onclick="deleteQuoteById('${q.id}', true)">🗑 Удалить</button>
+          <div style="display:flex; gap:6px;">
+            <button class="btn" onclick="openQuotesModal('quotes')">Все цитаты</button>
+            <button class="btn btn-accent" onclick="closeModal()">Закрыть</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function deleteQuoteById(quoteId, closeAfter = false) {
+      appState.bookDetails.quotes = (appState.bookDetails.quotes || []).filter(q => q.id !== quoteId);
+      renderChapter(appState.currentBook.chapterIdx, appState.currentBook.scrollPct);
+      scheduleCloudSave();
+      if (closeAfter) {
+        closeModal();
+      } else {
+        openQuotesModal('quotes');
+      }
+    }
+
     function openNewMarkerModal() {
       const palette = ['#E08E9D', '#9E8EC4', '#7FA89E', '#C29B82', '#D4A373', '#8FA8C8', '#B5838D'];
       openPopup(`
@@ -1279,7 +1330,7 @@
           <div style="background:var(--bg-panel); padding:10px 12px; border-radius:12px; margin-bottom:8px; border:1px solid var(--border-soft);">
             <div style="font-size:14px; white-space:pre-wrap;">${escapeHtml(p.text)}</div>
             <div style="text-align:right; margin-top:6px;">
-              <button class="btn" style="padding:3px 8px; font-size:11px; color:#ff8a9b;" onclick="deleteDropPin('${p.id}', ${ch}, ${pIdx})">Удалить</button>
+              <button class="btn btn-danger" style="padding:3px 8px; font-size:11px;" onclick="deleteDropPin('${p.id}', ${ch}, ${pIdx})">Удалить</button>
             </div>
           </div>
         `).join('')}
@@ -1336,22 +1387,30 @@
       openPopup(`
         <h3 class="sheet-title">📖 ${escapeHtml(g.term)}</h3>
         <div style="font-size:14px; line-height:1.5; margin-bottom:14px;">${escapeHtml(g.note)}</div>
-        <div style="display:flex; justify-content:space-between;">
-          <button class="btn" style="color:#ff8a9b;" onclick="deleteGlossary('${g.id}')">Удалить</button>
-          <button class="btn btn-accent" onclick="closeModal()">Понятно</button>
+        <div style="display:flex; justify-content:space-between; gap:8px;">
+          <button class="btn btn-danger" onclick="deleteGlossary('${g.id}', true)">🗑 Удалить</button>
+          <div style="display:flex; gap:6px;">
+            <button class="btn" onclick="openQuotesModal('glossary')">Весь глоссарий</button>
+            <button class="btn btn-accent" onclick="closeModal()">Понятно</button>
+          </div>
         </div>
       `);
     }
 
-    function deleteGlossary(id) {
+    function deleteGlossary(id, closeAfter = false) {
       appState.bookDetails.glossary = appState.bookDetails.glossary.filter(x => x.id !== id);
-      closeModal();
       renderChapter(appState.currentBook.chapterIdx, appState.currentBook.scrollPct);
       scheduleCloudSave();
+      if (closeAfter) {
+        closeModal();
+      } else {
+        openQuotesModal('glossary');
+      }
     }
 
     /* ======================== ПЕНАЛ СТИКЕРОВ И ПОВОРОТ НА ПОЛЯХ ======================== */
     async function openStickerModal() {
+      deselectSticker();
       openSheet(`
         <div class="sheet-title">
           <span>🧸 Пенал (readnevnik)</span>
@@ -1453,10 +1512,21 @@
       }
     }
 
+    function handleStageBackgroundTap(e) {
+      if (e.target.closest('.field-sticker') || e.target.closest('.margin-zone')) return;
+      if (appState.selectedFieldStickerId) {
+        deselectSticker();
+      }
+    }
+
     function handleMarginTap(e, pIdx, side) {
-      if (!appState.activePencilSticker) return;
+      e.stopPropagation();
+      if (!appState.activePencilSticker) {
+        if (appState.selectedFieldStickerId) deselectSticker();
+        return;
+      }
       const st = appState.activePencilSticker;
-      const randomTilt = Math.floor(Math.random() * 17) - 8; // живой наклон -8..+8°
+      const randomTilt = Math.floor(Math.random() * 17) - 8;
       const newFieldSt = {
         id: 'fst_' + Date.now(),
         ch: appState.currentBook.chapterIdx,
@@ -1504,7 +1574,11 @@
         el.innerHTML = `<span class="emoji-fallback">${s.emoji || '✨'}</span>`;
         el.onclick = (e) => {
           e.stopPropagation();
-          selectFieldSticker(s.id);
+          if (appState.selectedFieldStickerId === s.id) {
+            deselectSticker();
+          } else {
+            selectFieldSticker(s.id);
+          }
         };
         row.appendChild(el);
 
@@ -1552,6 +1626,7 @@
       deselectSticker();
       renderChapterFieldStickers(appState.currentBook.chapterIdx);
       scheduleCloudSave();
+      tg?.HapticFeedback?.notificationOccurred('warning');
     }
 
     function deselectSticker() {
@@ -1560,10 +1635,11 @@
       document.getElementById('stickerControls').classList.remove('show');
     }
 
-    /* ======================== БЛОКНОТ ОТЗЫВА (ВЫДВИЖНОЙ ЭКРАН) ======================== */
+    /* ======================== БЛОКНОТ ОТЗЫВА ======================== */
     function openReviewNotepad() {
       const b = appState.currentBook;
       if (!b) return;
+      deselectSticker();
       openSheet(`
         <div class="sheet-title">
           <span>📝 Блокнот отзыва</span>
@@ -1624,8 +1700,9 @@
       alert('Черновик отзыва скопирован!');
     }
 
-    /* ======================== ОГЛАВЛЕНИЕ С КАРДИОГРАММОЙ И ЦИТАТЫ ======================== */
+    /* ======================== ОГЛАВЛЕНИЕ, ЦИТАТЫ И ГЛОССАРИЙ ======================== */
     function openTocModal() {
+      deselectSticker();
       const cur = appState.currentBook.chapterIdx || 0;
       const markers = appState.settings.customMarkers || DEFAULT_MARKERS;
 
@@ -1656,24 +1733,47 @@
       `);
     }
 
-    function openQuotesModal() {
+    function openQuotesModal(activeTab = 'quotes') {
+      deselectSticker();
       const quotes = appState.bookDetails.quotes || [];
+      const glossary = appState.bookDetails.glossary || [];
       const markers = appState.settings.customMarkers || DEFAULT_MARKERS;
 
-      const listHtml = quotes.length
+      const quotesHtml = quotes.length
         ? quotes.map(q => {
             const m = markers.find(x => x.id === q.markerId) || markers[0];
             return `
               <div style="background:var(--bg-panel); border-left:3px solid ${m.color}; padding:10px 12px; border-radius:10px; margin-bottom:10px;">
-                <div style="font-size:11px; color:${m.color}; font-weight:600; margin-bottom:4px;">${escapeHtml(m.name)} · Глава ${q.ch + 1}</div>
-                <div style="font-size:14px; font-style:italic;">«${escapeHtml(q.text)}»</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                  <span style="font-size:11px; color:${m.color}; font-weight:600;">${escapeHtml(m.name)} · Глава ${q.ch + 1}</span>
+                  <button class="btn btn-danger" style="padding:3px 8px; font-size:11px;" onclick="deleteQuoteById('${q.id}', false)">🗑</button>
+                </div>
+                <div style="font-size:14px; font-style:italic; cursor:pointer;" onclick="closeModal(); renderChapter(${q.ch}, 0);">«${escapeHtml(q.text)}»</div>
               </div>`;
           }).join('')
-        : '<div style="color:var(--text-muted); text-align:center; padding:24px;">Выдели любой красивый фрагмент текста в книге, чтобы сохранить цитату.</div>';
+        : '<div style="color:var(--text-muted); text-align:center; padding:24px;">Выдели любой фрагмент текста в книге, чтобы сохранить цитату.</div>';
+
+      const glossaryHtml = glossary.length
+        ? glossary.map(g => `
+            <div style="background:var(--bg-panel); border:1px solid var(--border-soft); padding:10px 12px; border-radius:10px; margin-bottom:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <span style="font-size:14px; font-weight:600; color:var(--accent);">${escapeHtml(g.term)}</span>
+                <button class="btn btn-danger" style="padding:3px 8px; font-size:11px;" onclick="deleteGlossary('${g.id}', false)">🗑</button>
+              </div>
+              <div style="font-size:13px; color:var(--text-main); line-height:1.45;">${escapeHtml(g.note)}</div>
+            </div>
+          `).join('')
+        : '<div style="color:var(--text-muted); text-align:center; padding:24px;">Выдели имя героя или термин в тексте и нажми «📖 В глоссарий».</div>';
 
       openSheet(`
-        <div class="sheet-title"><span>💬 Цитаты книги (${quotes.length})</span></div>
-        ${listHtml}
+        <div class="sheet-title">
+          <span>${activeTab === 'quotes' ? `💬 Цитаты (${quotes.length})` : `📖 Глоссарий (${glossary.length})`}</span>
+        </div>
+        <div class="tag-row" style="margin-bottom:12px;">
+          <button class="chip ${activeTab === 'quotes' ? 'active-tab' : ''}" onclick="openQuotesModal('quotes')">💬 Цитаты (${quotes.length})</button>
+          <button class="chip ${activeTab === 'glossary' ? 'active-tab' : ''}" onclick="openQuotesModal('glossary')">📖 Глоссарий (${glossary.length})</button>
+        </div>
+        ${activeTab === 'quotes' ? quotesHtml : glossaryHtml}
       `);
     }
 
@@ -1699,6 +1799,7 @@
 
     /* ======================== НАСТРОЙКИ ТЕМЫ, БУМАГИ И РЕДАКТОР ОБЛОЖКИ ======================== */
     function openThemeModal() {
+      deselectSticker();
       const s = appState.settings;
       const themes = [
         { id: 'bordeaux', name: 'Пыльное бордо', bg: '#231418', ac: '#C77E8C' },
@@ -1719,11 +1820,11 @@
           `).join('')}
         </div>
         <div class="ctrl-row" style="margin-bottom:10px;">
-          <span>Размер шрифта</span>
+          <span class="ctrl-label">Размер шрифта</span>
           <input type="range" min="14" max="24" value="${s.fontSize || 17}" oninput="updateSetting('fontSize', Number(this.value))" />
         </div>
         <div class="ctrl-row" style="margin-bottom:10px;">
-          <span>Ширина колонки (поля под стикеры)</span>
+          <span class="ctrl-label">Ширина колонки</span>
           <input type="range" min="62" max="92" value="${s.colWidth || 78}" oninput="updateSetting('colWidth', Number(this.value))" />
         </div>
         <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-top:8px;">
@@ -1752,7 +1853,7 @@
           <input type="file" id="editCoverFile" accept="image/*" hidden />
         </label>
         <div style="display:flex; justify-content:space-between;">
-          <button class="btn" style="color:#ff8a9b;" onclick="confirmDeleteBook('${bookId}')">Удалить книгу</button>
+          <button class="btn btn-danger" onclick="confirmDeleteBook('${bookId}')">Удалить книгу</button>
           <div style="display:flex; gap:6px;">
             <button class="btn" onclick="closeModal()">Отмена</button>
             <button class="btn btn-accent" onclick="saveEditedBook('${bookId}')">Сохранить</button>
