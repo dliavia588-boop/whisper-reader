@@ -1,1 +1,1841 @@
-op
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Шёпот страниц — Читалка</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-paper: #231418;
+      --bg-elevated: #2D1A20;
+      --bg-panel: #1B0F12;
+      --text-main: #F2EAE6;
+      --text-muted: #B9A3A8;
+      --accent: #C77E8C;
+      --accent-soft: rgba(199, 126, 140, 0.22);
+      --border-soft: rgba(242, 234, 230, 0.11);
+      --font-size: 17px;
+      --line-height: 1.72;
+      --col-width: 78%;
+    }
+
+    [data-theme="charcoal"] {
+      --bg-paper: #161618; --bg-elevated: #202024; --bg-panel: #111113;
+      --text-main: #EAE6DF; --text-muted: #9E9B95;
+      --accent: #9A98A1; --accent-soft: rgba(154, 152, 161, 0.22);
+    }
+    [data-theme="bordeaux"] {
+      --bg-paper: #231418; --bg-elevated: #2E1B20; --bg-panel: #1A0E11;
+      --text-main: #F2EAE6; --text-muted: #B8A2A7;
+      --accent: #C77E8C; --accent-soft: rgba(199, 126, 140, 0.24);
+    }
+    [data-theme="plum"] {
+      --bg-paper: #1C1826; --bg-elevated: #262133; --bg-panel: #15121D;
+      --text-main: #ECE9F2; --text-muted: #A9A2B8;
+      --accent: #9E8EC4; --accent-soft: rgba(158, 142, 196, 0.24);
+    }
+    [data-theme="sage"] {
+      --bg-paper: #151F1D; --bg-elevated: #1E2C29; --bg-panel: #0F1715;
+      --text-main: #E5ECE9; --text-muted: #96ABA5;
+      --accent: #7FA89E; --accent-soft: rgba(127, 168, 158, 0.24);
+    }
+    [data-theme="chocolate"] {
+      --bg-paper: #1F1916; --bg-elevated: #2B231F; --bg-panel: #171210;
+      --text-main: #EFE8DF; --text-muted: #B3A499;
+      --accent: #C29B82; --accent-soft: rgba(194, 155, 130, 0.24);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg-paper);
+      color: var(--text-main);
+      font-family: 'Inter', -apple-system, sans-serif;
+      overflow-x: hidden;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    body.paper-texture::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.045;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* ЭКРАНЫ */
+    .screen { display: none; min-height: 100vh; }
+    .screen.active { display: block; }
+
+    /* ШАПКА */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-soft);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      backdrop-filter: blur(10px);
+    }
+    .brand-title {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sync-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #7FA89E;
+      display: inline-block;
+      transition: background 0.3s;
+    }
+    .sync-dot.syncing { background: #E3B873; animation: pulse 1s infinite; }
+    .sync-dot.offline { background: #C77E8C; }
+    @keyframes pulse { 50% { opacity: 0.35; } }
+
+    .btn {
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.1s, background 0.2s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-accent {
+      background: var(--accent);
+      color: #161214;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .btn-icon { padding: 7px 10px; }
+
+    /* ПОЛКА КНИГ */
+    .shelf-wrap { padding: 16px 14px 80px; max-width: 720px; margin: 0 auto; }
+    .shelf-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .shelf-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+      gap: 14px;
+    }
+    .book-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+    .book-card:active { transform: scale(0.98); }
+    .book-cover {
+      height: 196px;
+      background: linear-gradient(145deg, var(--bg-panel), var(--accent-soft));
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 12px;
+      position: relative;
+      background-size: cover;
+      background-position: center;
+    }
+    .book-cover-fallback-title {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.2;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+    }
+    .book-edit-btn {
+      position: absolute;
+      top: 8px; right: 8px;
+      background: rgba(18, 14, 16, 0.72);
+      border: 1px solid var(--border-soft);
+      color: var(--text-main);
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      display: grid; place-items: center;
+      font-size: 13px;
+      z-index: 2;
+    }
+    .book-info { padding: 10px 11px 12px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+    .book-name { font-size: 14px; font-weight: 600; line-height: 1.3; margin-bottom: 3px; }
+    .book-author { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+    .book-progress-bar {
+      height: 4px; background: rgba(255,255,255,0.09); border-radius: 4px; overflow: hidden;
+    }
+    .book-progress-fill { height: 100%; background: var(--accent); border-radius: 4px; }
+
+    /* ЧИТАЛКА */
+    .reader-stage {
+      position: relative;
+      min-height: calc(100vh - 112px);
+      padding: 18px 0 110px;
+      display: flex;
+      justify-content: center;
+    }
+    .reader-column {
+      width: var(--col-width);
+      max-width: 680px;
+      font-family: 'Literata', Georgia, serif;
+      font-size: var(--font-size);
+      line-height: var(--line-height);
+      position: relative;
+      transition: width 0.2s ease;
+    }
+    .chapter-heading {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 1.65em;
+      font-weight: 700;
+      margin: 8px 0 22px;
+      text-align: center;
+      color: var(--text-main);
+    }
+
+    /* АБЗАЦ + ПОЛЯ ДЛЯ СТИКЕРОВ */
+    .para-row {
+      position: relative;
+      margin-bottom: 1.05em;
+    }
+    .para-text {
+      text-indent: 1.3em;
+      margin: 0;
+      word-break: break-word;
+    }
+    .margin-zone {
+      position: absolute;
+      top: -6px;
+      bottom: -6px;
+      width: calc((100vw - var(--col-width)) / 2);
+      min-width: 34px;
+      max-width: 140px;
+      cursor: pointer;
+    }
+    .margin-zone.left { right: 100%; }
+    .margin-zone.right { left: 100%; }
+    .sticker-mode .margin-zone {
+      background: var(--accent-soft);
+      border: 1px dashed var(--accent);
+      border-radius: 8px;
+    }
+
+    /* СТИКЕР НА ПОЛЯХ */
+    .field-sticker {
+      position: absolute;
+      width: 56px;
+      height: 56px;
+      z-index: 15;
+      cursor: pointer;
+      user-select: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: filter 0.15s;
+      filter: drop-shadow(0 3px 6px rgba(0,0,0,0.45));
+    }
+    .field-sticker.selected {
+      outline: 1.5px dashed var(--accent);
+      border-radius: 10px;
+      background: rgba(255,255,255,0.06);
+      z-index: 25;
+    }
+    .field-sticker img, .field-sticker video, .field-sticker .lottie-box {
+      width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+    }
+    .field-sticker .emoji-fallback { font-size: 38px; line-height: 1; }
+
+    /* ПЕРЕВЁРНУТАЯ КАПЕЛЬКА ЗАМЕТКИ */
+    .drop-pin {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      margin: 0 4px;
+      vertical-align: middle;
+      background: var(--accent);
+      color: #161214;
+      border-radius: 50% 50% 50% 4px;
+      transform: rotate(-45deg);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      user-select: none;
+    }
+    .drop-pin span {
+      transform: rotate(45deg);
+      display: inline-block;
+    }
+
+    /* ЦИТАТЫ И ГЛОССАРИЙ В ТЕКСТЕ */
+    .quote-hl {
+      border-radius: 4px;
+      padding: 1px 2px;
+      cursor: pointer;
+    }
+    .glossary-term {
+      border-bottom: 1.5px dotted var(--accent);
+      cursor: pointer;
+      padding-bottom: 1px;
+    }
+
+    /* НИЖНЯЯ ПАНЕЛЬ ЧИТАЛКИ */
+    .bottom-dock {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      z-index: 45;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border-soft);
+      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      gap: 4px;
+    }
+    .dock-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 5px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .dock-btn.active, .dock-btn:active { color: var(--accent); background: var(--accent-soft); }
+    .dock-btn .ico { font-size: 18px; }
+
+    /* ВСПЛЫВАЮЩЕЕ МЕНЮ ВЫДЕЛЕНИЯ ТЕКСТА */
+    .selection-bar {
+      position: fixed;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--bg-elevated);
+      border: 1px solid var(--accent);
+      border-radius: 16px;
+      padding: 8px 10px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+      max-width: 94vw;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .selection-bar.show { display: flex; }
+    .swatch {
+      width: 22px; height: 22px; border-radius: 50%;
+      border: 1.5px solid rgba(255,255,255,0.35);
+      cursor: pointer;
+    }
+
+    /* ШТОРКИ / МОДАЛКИ */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 6, 8, 0.65);
+      z-index: 70;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .bottom-sheet {
+      width: 100%;
+      max-width: 640px;
+      max-height: 84vh;
+      overflow-y: auto;
+      background: var(--bg-elevated);
+      border-top: 1px solid var(--border-soft);
+      border-radius: 22px 22px 0 0;
+      padding: 16px 16px 28px;
+      animation: slideUp 0.22s ease;
+    }
+    @keyframes slideUp { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .sheet-handle {
+      width: 38px; height: 4px; border-radius: 4px;
+      background: var(--border-soft);
+      margin: 0 auto 14px;
+    }
+    .sheet-title {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 22px;
+      font-weight: 700;
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* КАРТОЧКА ЗАМЕТКИ / ГЛОССАРИЯ ПОВЕРХ ТЕКСТА */
+    .popup-card {
+      width: 90%;
+      max-width: 420px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--accent);
+      border-radius: 18px;
+      padding: 16px;
+      margin: auto;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.65);
+    }
+
+    textarea, input[type="text"] {
+      width: 100%;
+      background: var(--bg-panel);
+      color: var(--text-main);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+    textarea:focus, input[type="text"]:focus { border-color: var(--accent); }
+
+    /* ПЕНАЛ СТИКЕРОВ */
+    .sticker-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .sticker-cell {
+      aspect-ratio: 1;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      cursor: pointer;
+    }
+    .sticker-cell.chosen { border-color: var(--accent); background: var(--accent-soft); }
+    .sticker-cell img, .sticker-cell video, .sticker-cell .lottie-box {
+      width: 100%; height: 100%; object-fit: contain;
+    }
+
+    /* КОНТРОЛЛЕР ПОВОРОТА ВЫБРАННОГО СТИКЕРА */
+    .sticker-controls {
+      position: fixed;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 65;
+      background: var(--bg-panel);
+      border: 1px solid var(--accent);
+      border-radius: 16px;
+      padding: 10px 12px;
+      width: 92%;
+      max-width: 440px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    }
+    .sticker-controls.show { display: flex; }
+    .ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+    input[type="range"] { flex: 1; accent-color: var(--accent); }
+
+    /* КАРДИОГРАММА ГЛАВ */
+    .toc-item {
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-soft);
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .toc-item.current { border-color: var(--accent); }
+    .cardiogram-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 6px;
+      min-height: 10px;
+    }
+    .cardio-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .chip {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-soft);
+      color: var(--text-main);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body data-theme="bordeaux" class="paper-texture">
+
+  <!-- ==================== ЭКРАН 1: КНИЖНАЯ ПОЛКА ==================== -->
+  <div id="shelfScreen" class="screen active">
+    <div class="topbar">
+      <div class="brand-title">
+        <span id="syncDot" class="sync-dot" title="Статус синхронизации"></span>
+        Шёпот страниц
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button class="btn btn-icon" onclick="openThemeModal()" title="Темы и бумага">🎨</button>
+        <label class="btn btn-accent" style="margin:0;">
+          + Книга
+          <input type="file" id="localBookInput" accept=".fb2,.epub,.txt" hidden onchange="handleLocalFileUpload(event)" />
+        </label>
+      </div>
+    </div>
+
+    <div class="shelf-wrap">
+      <div class="shelf-header">
+        <span style="font-size:13px; color:var(--text-muted);" id="shelfStatus">Загрузка библиотеки...</span>
+        <button class="btn" onclick="syncFromCloud()">↻ Обновить</button>
+      </div>
+      <div id="shelfGrid" class="shelf-grid"></div>
+    </div>
+  </div>
+
+  <!-- ==================== ЭКРАН 2: ЧИТАЛКА ==================== -->
+  <div id="readerScreen" class="screen">
+    <div class="topbar">
+      <button class="btn btn-icon" onclick="closeBook()">← Полка</button>
+      <div style="flex:1; min-width:0; text-align:center;">
+        <div id="readerBookTitle" style="font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+        <div id="readerChapterLabel" style="font-size:11px; color:var(--text-muted);"></div>
+      </div>
+      <button class="btn btn-icon" id="bookmarkBtn" onclick="toggleBookmark()" title="Закладка">🔖</button>
+    </div>
+
+    <div id="readerStage" class="reader-stage">
+      <div id="readerColumn" class="reader-column"></div>
+    </div>
+
+    <!-- Навигация по главам внизу текста -->
+    <div style="display:flex; justify-content:space-between; max-width:540px; margin:0 auto 90px; padding:0 16px;">
+      <button class="btn" onclick="prevChapter()">← Пред. глава</button>
+      <button class="btn btn-accent" onclick="nextChapter()">След. глава →</button>
+    </div>
+
+    <!-- Панель при выделении текста -->
+    <div id="selectionBar" class="selection-bar">
+      <div id="markerSwatches" style="display:flex; gap:5px; align-items:center;"></div>
+      <button class="btn" style="padding:5px 8px; font-size:12px;" onclick="openNewMarkerModal()">+ Маркер</button>
+      <button class="btn" style="padding:5px 8px; font-size:12px;" onclick="openAddDropPinModal()">💧 Заметка</button>
+      <button class="btn" style="padding:5px 8px; font-size:12px;" onclick="openAddGlossaryModal()">📖 В глоссарий</button>
+    </div>
+
+    <!-- Контроллер выбранного стикера на полях -->
+    <div id="stickerControls" class="sticker-controls">
+      <div class="ctrl-row">
+        <span>Поворот: <b id="angleVal">0°</b></span>
+        <input type="range" id="stickerAngleSlider" min="-180" max="180" value="0" oninput="updateSelectedSticker('angle', this.value)" />
+        <button class="btn" style="padding:4px 8px;" onclick="flipStickerSide()">⇄ Поле</button>
+      </div>
+      <div class="ctrl-row">
+        <span>Сдвиг Y</span>
+        <input type="range" id="stickerYSlider" min="-20" max="140" value="0" oninput="updateSelectedSticker('offsetY', this.value)" />
+        <span>Размер</span>
+        <input type="range" id="stickerScaleSlider" min="36" max="96" value="56" oninput="updateSelectedSticker('size', this.value)" />
+        <button class="btn" style="padding:4px 8px; color:#ff8a9b;" onclick="deleteSelectedSticker()">🗑</button>
+        <button class="btn btn-accent" style="padding:4px 9px;" onclick="deselectSticker()">Готово</button>
+      </div>
+    </div>
+
+    <!-- Нижняя панель инструментов -->
+    <div class="bottom-dock">
+      <button class="dock-btn" onclick="openTocModal()"><span class="ico">📑</span>Главы</button>
+      <button class="dock-btn" id="pencilCaseBtn" onclick="openStickerModal()"><span class="ico">🧸</span>Пенал</button>
+      <button class="dock-btn" onclick="openReviewNotepad()"><span class="ico">📝</span>Блокнот</button>
+      <button class="dock-btn" onclick="openQuotesModal()"><span class="ico">💬</span>Цитаты</button>
+      <button class="dock-btn" onclick="openThemeModal()"><span class="ico">🎨</span>Вид</button>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНЫЕ ШТОРКИ ==================== -->
+  <div id="modalBackdrop" class="sheet-backdrop" onclick="if(event.target===this) closeModal()">
+    <div id="modalContent" class="bottom-sheet"></div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       ВСТАВЬ СЮДА URL ТВОЕГО РАЗВЁРНУТОГО GOOGLE APPS SCRIPT (оканчивается на /exec)
+       ========================================================================= */
+    const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxoXanfe89a1eQHbTVUWaqZyl5w3ootxiruxhfFc6dNbY88051jxJH6jlpJtuGouDRk/exec';
+
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const DEFAULT_MARKERS = [
+      { id: 'm_heart', name: 'В самое сердце', color: '#E08E9D' },
+      { id: 'm_glass', name: 'Стекло / драма', color: '#8FA8C8' },
+      { id: 'm_lore',  name: 'Сюжет и лор', color: '#8BB8A8' },
+      { id: 'm_flag',  name: 'Вопросы / бесит', color: '#D4A373' }
+    ];
+
+    let appState = {
+      books: [],
+      stickers: [],
+      stickerCache: {}, // file_id -> { dataUrl, isAnimated, isVideo }
+      settings: {
+        theme: 'bordeaux',
+        fontSize: 17,
+        lineHeight: 1.72,
+        colWidth: 78,
+        paperTexture: true,
+        customMarkers: [...DEFAULT_MARKERS]
+      },
+      currentBook: null,     // метаданные из таблицы
+      parsedChapters: [],    // [{ title, paragraphs: [] }]
+      bookDetails: {
+        pinNotes: [],        // [{ id, ch, pIdx, snippet, text }]
+        quotes: [],          // [{ id, ch, pIdx, text, markerId }]
+        glossary: [],        // [{ id, term, stem, note }]
+        bookmarks: [],       // [{ ch, pIdx, label }]
+        stickers: []         // [{ id, ch, pIdx, side, offsetY, angle, size, file_id, emoji, is_animated, is_video }]
+      },
+      activePencilSticker: null, // выбранный из пенала стикер для наклейки
+      selectedFieldStickerId: null,
+      saveTimer: null
+    };
+
+    /* ======================== INDEXED DB (ЛОКАЛЬНЫЙ КЭШ КНИГ И СТИКЕРОВ) ======================== */
+    const idb = {
+      db: null,
+      init() {
+        return new Promise((resolve) => {
+          const req = indexedDB.open('WhisperPagesDB', 1);
+          req.onupgradeneeded = (e) => {
+            const d = e.target.result;
+            if (!d.objectStoreNames.contains('books')) d.createObjectStore('books');
+            if (!d.objectStoreNames.contains('stickers')) d.createObjectStore('stickers');
+          };
+          req.onsuccess = (e) => { this.db = e.target.result; resolve(); };
+          req.onerror = () => resolve();
+        });
+      },
+      get(store, key) {
+        return new Promise((resolve) => {
+          if (!this.db) return resolve(null);
+          const tx = this.db.transaction(store, 'readonly');
+          const req = tx.objectStore(store).get(key);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      },
+      set(store, key, val) {
+        return new Promise((resolve) => {
+          if (!this.db) return resolve();
+          const tx = this.db.transaction(store, 'readwrite');
+          tx.objectStore(store).put(val, key);
+          tx.oncomplete = () => resolve();
+        });
+      }
+    };
+
+    /* ======================== СВЯЗЬ С GOOGLE APPS SCRIPT ======================== */
+    async function callGas(apiAction, extra = {}) {
+      if (!GAS_WEBAPP_URL || GAS_WEBAPP_URL.includes('ВСТАВЬ_СЮДА')) {
+        setSyncStatus('offline');
+        return null;
+      }
+      setSyncStatus('syncing');
+      try {
+        const userId = tg?.initDataUnsafe?.user?.id || 1639566536;
+        const res = await fetch(GAS_WEBAPP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            apiAction,
+            initData: tg?.initData || '',
+            userId,
+            ...extra
+          })
+        });
+        const data = await res.json();
+        setSyncStatus(data && data.ok ? 'ok' : 'offline');
+        return data;
+      } catch (e) {
+        console.warn('Sync error:', e);
+        setSyncStatus('offline');
+        return null;
+      }
+    }
+
+    function setSyncStatus(state) {
+      const dot = document.getElementById('syncDot');
+      if (!dot) return;
+      dot.className = 'sync-dot' + (state === 'syncing' ? ' syncing' : state === 'offline' ? ' offline' : '');
+    }
+
+    /* ======================== ЗАПУСК ПРИЛОЖЕНИЯ ======================== */
+    window.addEventListener('DOMContentLoaded', async () => {
+      await idb.init();
+      loadLocalSettings();
+      applyVisualSettings();
+      await syncFromCloud();
+
+      // Если открыли по кнопке из Telegram "?book=bk_..."
+      const params = new URLSearchParams(location.search);
+      const targetBook = params.get('book');
+      if (targetBook && appState.books.some(b => b.bookId === targetBook)) {
+        openBook(targetBook);
+      }
+    });
+
+    function loadLocalSettings() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('wp_settings') || 'null');
+        if (saved) appState.settings = { ...appState.settings, ...saved };
+      } catch (e) {}
+    }
+
+    function applyVisualSettings() {
+      const s = appState.settings;
+      document.body.setAttribute('data-theme', s.theme || 'bordeaux');
+      document.body.classList.toggle('paper-texture', s.paperTexture !== false);
+      document.documentElement.style.setProperty('--font-size', (s.fontSize || 17) + 'px');
+      document.documentElement.style.setProperty('--line-height', s.lineHeight || 1.72);
+      document.documentElement.style.setProperty('--col-width', (s.colWidth || 78) + '%');
+    }
+
+    async function syncFromCloud() {
+      const statusEl = document.getElementById('shelfStatus');
+      statusEl.textContent = 'Синхронизация с полкой...';
+      const res = await callGas('initSync');
+
+      if (res && res.ok) {
+        appState.books = res.books || [];
+        appState.stickers = res.stickers || [];
+        if (res.settings) {
+          appState.settings = { ...appState.settings, ...res.settings };
+          if (!appState.settings.customMarkers || !appState.settings.customMarkers.length) {
+            appState.settings.customMarkers = [...DEFAULT_MARKERS];
+          }
+          localStorage.setItem('wp_settings', JSON.stringify(appState.settings));
+          applyVisualSettings();
+        }
+        statusEl.textContent = `Книг на полке: ${appState.books.length}`;
+      } else {
+        // Офлайн-резерв
+        appState.books = JSON.parse(localStorage.getItem('wp_books_cache') || '[]');
+        statusEl.textContent = appState.books.length
+          ? `Локальная полка (${appState.books.length})`
+          : 'Отправь книгу боту или нажми «+ Книга»';
+      }
+      localStorage.setItem('wp_books_cache', JSON.stringify(appState.books));
+      renderShelf();
+    }
+
+    /* ======================== ОТРИСОВКА ПОЛКИ КНИГ ======================== */
+    async function renderShelf() {
+      const grid = document.getElementById('shelfGrid');
+      grid.innerHTML = '';
+
+      if (!appState.books.length) {
+        grid.innerHTML = `
+          <div style="grid-column:1/-1; text-align:center; padding:42px 16px; color:var(--text-muted); border:1px dashed var(--border-soft); border-radius:18px;">
+            <div style="font-size:34px; margin-bottom:8px;">🕯️</div>
+            Пока здесь тихо.<br>Перешли файл <b>.fb2</b>, <b>.epub</b> или <b>.txt</b> своему боту или загрузи его кнопкой «+ Книга».
+          </div>`;
+        return;
+      }
+
+      for (const b of appState.books) {
+        const card = document.createElement('div');
+        card.className = 'book-card';
+        card.onclick = (e) => {
+          if (e.target.closest('.book-edit-btn')) return;
+          openBook(b.bookId);
+        };
+
+        const pct = Math.min(100, Math.round((b.scrollPct || 0) * 100));
+        const hasInlineCover = b.coverData && b.coverData.startsWith('data:');
+
+        card.innerHTML = `
+          <div class="book-cover" id="cov_${b.bookId}" style="${hasInlineCover ? `background-image:url('${b.coverData}')` : ''}">
+            <button class="book-edit-btn" onclick="openEditBookModal('${b.bookId}')" title="Изменить обложку и название">✏️</button>
+            ${!hasInlineCover ? `<div class="book-cover-fallback-title">${escapeHtml(b.title)}</div>` : ''}
+          </div>
+          <div class="book-info">
+            <div>
+              <div class="book-name">${escapeHtml(b.title)}</div>
+              <div class="book-author">${escapeHtml(b.author)}</div>
+            </div>
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:10px; color:var(--text-muted); margin-bottom:4px;">
+                <span>Гл. ${(b.chapterIdx || 0) + 1}</span>
+                <span>${pct}%</span>
+              </div>
+              <div class="book-progress-bar"><div class="book-progress-fill" style="width:${pct}%"></div></div>
+            </div>
+          </div>`;
+        grid.appendChild(card);
+
+        // Если обложка хранится на Диске ("drive:ID"), подгружаем и кэшируем
+        if (b.coverData && b.coverData.startsWith('drive:')) {
+          resolveDriveCover(b.bookId, b.coverData);
+        }
+      }
+    }
+
+    async function resolveDriveCover(bookId, coverRef) {
+      const cached = await idb.get('books', 'cover_' + coverRef);
+      if (cached) {
+        applyCoverToCard(bookId, cached);
+        return;
+      }
+      const res = await callGas('getCoverImage', { coverRef });
+      if (res && res.ok && res.dataUrl) {
+        await idb.set('books', 'cover_' + coverRef, res.dataUrl);
+        applyCoverToCard(bookId, res.dataUrl);
+      }
+    }
+
+    function applyCoverToCard(bookId, dataUrl) {
+      const el = document.getElementById('cov_' + bookId);
+      if (el) {
+        el.style.backgroundImage = `url('${dataUrl}')`;
+        const fallback = el.querySelector('.book-cover-fallback-title');
+        if (fallback) fallback.style.display = 'none';
+      }
+    }
+
+    /* ======================== ПАРСИНГ И ОТКРЫТИЕ КНИГИ ======================== */
+    async function openBook(bookId) {
+      const bookMeta = appState.books.find(b => b.bookId === bookId);
+      if (!bookMeta) return;
+
+      appState.currentBook = { ...bookMeta };
+      document.getElementById('shelfScreen').classList.remove('active');
+      document.getElementById('readerScreen').classList.add('active');
+      document.getElementById('readerBookTitle').textContent = bookMeta.title;
+      document.getElementById('readerColumn').innerHTML = '<div style="text-align:center; padding:60px 0; color:var(--text-muted);">Открываем страницы...</div>';
+
+      // 1. Загружаем текст книги из IndexedDB или с Google Диска
+      let chapters = await idb.get('books', 'chapters_' + bookId);
+      if (!chapters && bookMeta.driveFileId) {
+        const dl = await callGas('downloadBookFile', { driveFileId: bookMeta.driveFileId });
+        if (dl && dl.ok && dl.file) {
+          const parsed = await parseBookFromBase64(dl.file.base64, dl.file.fileName);
+          chapters = parsed.chapters;
+          await idb.set('books', 'chapters_' + bookId, chapters);
+        }
+      }
+
+      appState.parsedChapters = chapters && chapters.length
+        ? chapters
+        : [{ title: bookMeta.title, paragraphs: ['Не удалось прочитать текст файла. Попробуй перезагрузить файл в формате .fb2, .epub или .txt.'] }];
+
+      // 2. Загружаем заметки, цитаты, глоссарий и стикеры из облака
+      const stateRes = await callGas('getBookState', { bookId });
+      if (stateRes && stateRes.ok && stateRes.state) {
+        appState.bookDetails = {
+          pinNotes: stateRes.state.details.pinNotes || [],
+          quotes: stateRes.state.details.quotes || [],
+          glossary: stateRes.state.details.glossary || [],
+          bookmarks: stateRes.state.details.bookmarks || [],
+          stickers: stateRes.state.details.stickers || []
+        };
+        if (stateRes.state.meta) {
+          appState.currentBook = { ...appState.currentBook, ...stateRes.state.meta };
+        }
+      }
+
+      renderChapter(appState.currentBook.chapterIdx || 0, appState.currentBook.scrollPct || 0);
+    }
+
+    function closeBook() {
+      flushCloudSave();
+      deselectSticker();
+      appState.activePencilSticker = null;
+      document.getElementById('readerStage').classList.remove('sticker-mode');
+      document.getElementById('readerScreen').classList.remove('active');
+      document.getElementById('shelfScreen').classList.add('active');
+      renderShelf();
+    }
+
+    async function handleLocalFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      const b64 = arrayBufferToBase64(buf);
+      const parsed = await parseBookFromBase64(b64, file.name);
+      const ext = file.name.split('.').pop().toUpperCase();
+
+      const res = await callGas('uploadBookFromWeb', {
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        base64: b64,
+        title: parsed.title,
+        author: parsed.author,
+        format: ext,
+        coverData: parsed.coverData || ''
+      });
+
+      const newBook = (res && res.ok && res.book) ? res.book : {
+        bookId: 'local_' + Date.now(),
+        title: parsed.title,
+        author: parsed.author,
+        format: ext,
+        coverData: parsed.coverData || '',
+        chapterIdx: 0,
+        scrollPct: 0,
+        reviewNote: ''
+      };
+
+      await idb.set('books', 'chapters_' + newBook.bookId, parsed.chapters);
+      appState.books.unshift(newBook);
+      localStorage.setItem('wp_books_cache', JSON.stringify(appState.books));
+      renderShelf();
+      openBook(newBook.bookId);
+    }
+
+    async function parseBookFromBase64(base64, fileName) {
+      const lower = fileName.toLowerCase();
+      const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+      let title = fileName.replace(/\.(fb2|epub|txt|zip)$/i, '');
+      let author = 'Неизвестный автор';
+      let coverData = '';
+      let chapters = [];
+
+      if (lower.endsWith('.epub')) {
+        const zip = await JSZip.loadAsync(bytes);
+        const containerXml = await zip.file('META-INF/container.xml').async('text');
+        const opfPath = (containerXml.match(/full-path="([^"]+)"/) || [])[1];
+        const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
+        const opfXml = await zip.file(opfPath).async('text');
+        const doc = new DOMParser().parseFromString(opfXml, 'text/xml');
+
+        const dcTitle = doc.querySelector('title');
+        if (dcTitle) title = dcTitle.textContent.trim();
+        const dcCreator = doc.querySelector('creator');
+        if (dcCreator) author = dcCreator.textContent.trim();
+
+        const manifest = {};
+        doc.querySelectorAll('manifest > item').forEach(it => {
+          manifest[it.getAttribute('id')] = it.getAttribute('href');
+        });
+        const spineIds = Array.from(doc.querySelectorAll('spine > itemref')).map(it => it.getAttribute('idref'));
+
+        for (const idref of spineIds) {
+          const href = manifest[idref];
+          if (!href) continue;
+          const fileEntry = zip.file(opfDir + decodeURIComponent(href));
+          if (!fileEntry) continue;
+          const html = await fileEntry.async('text');
+          const hDoc = new DOMParser().parseFromString(html, 'text/html');
+          const hTitle = (hDoc.querySelector('h1,h2,h3')?.textContent || '').trim() || `Глава ${chapters.length + 1}`;
+          const paras = Array.from(hDoc.querySelectorAll('p'))
+            .map(p => p.textContent.trim())
+            .filter(t => t.length > 0);
+          if (paras.length) chapters.push({ title: hTitle, paragraphs: paras });
+        }
+      } else if (lower.endsWith('.fb2')) {
+        const headStr = new TextDecoder('utf-8').decode(bytes.slice(0, 200));
+        const enc = (headStr.match(/encoding=["']([^"']+)["']/i) || [])[1] || 'utf-8';
+        const xmlStr = new TextDecoder(enc).decode(bytes);
+        const doc = new DOMParser().parseFromString(xmlStr, 'text/xml');
+
+        const bt = doc.querySelector('book-title');
+        if (bt) title = bt.textContent.trim();
+        const au = doc.querySelector('author');
+        if (au) {
+          const fn = au.querySelector('first-name')?.textContent || '';
+          const ln = au.querySelector('last-name')?.textContent || '';
+          if ((fn + ln).trim()) author = `${fn} ${ln}`.trim();
+        }
+        const bin = doc.querySelector('binary');
+        if (bin && bin.textContent) {
+          const ct = bin.getAttribute('content-type') || 'image/jpeg';
+          coverData = `data:${ct};base64,${bin.textContent.replace(/\s+/g, '')}`;
+        }
+
+        const sections = doc.querySelectorAll('body > section');
+        if (sections.length) {
+          sections.forEach((sec, idx) => {
+            const secTitle = Array.from(sec.querySelectorAll(':scope > title p'))
+              .map(p => p.textContent.trim()).join(' ') || `Глава ${idx + 1}`;
+            const paras = Array.from(sec.querySelectorAll('p'))
+              .filter(p => !p.closest('title'))
+              .map(p => p.textContent.trim())
+              .filter(Boolean);
+            if (paras.length) chapters.push({ title: secTitle, paragraphs: paras });
+          });
+        }
+      } else {
+        const txt = new TextDecoder('utf-8').decode(bytes);
+        const paras = txt.split(/\r?\n+/).map(s => s.trim()).filter(Boolean);
+        chapters = [{ title: title, paragraphs: paras }];
+      }
+
+      if (!chapters.length) chapters = [{ title, paragraphs: ['Пустой документ'] }];
+      return { title, author, coverData, chapters };
+    }
+
+    /* ======================== ОТРИСОВКА ГЛАВЫ, КАПЕЛЕК, ЦИТАТ И СТИКЕРОВ ======================== */
+    function renderChapter(chIdx, restoreScrollPct = 0) {
+      const total = appState.parsedChapters.length;
+      chIdx = Math.max(0, Math.min(total - 1, chIdx));
+      appState.currentBook.chapterIdx = chIdx;
+
+      const ch = appState.parsedChapters[chIdx];
+      document.getElementById('readerChapterLabel').textContent = `Глава ${chIdx + 1} из ${total} · ${ch.title}`;
+
+      const col = document.getElementById('readerColumn');
+      col.innerHTML = `<h2 class="chapter-heading">${escapeHtml(ch.title)}</h2>`;
+
+      ch.paragraphs.forEach((rawText, pIdx) => {
+        const row = document.createElement('div');
+        row.className = 'para-row';
+        row.dataset.pidx = pIdx;
+
+        // Левое и правое поля для наклейки стикеров
+        const leftZone = document.createElement('div');
+        leftZone.className = 'margin-zone left';
+        leftZone.onclick = (e) => handleMarginTap(e, pIdx, 'left');
+
+        const rightZone = document.createElement('div');
+        rightZone.className = 'margin-zone right';
+        rightZone.onclick = (e) => handleMarginTap(e, pIdx, 'right');
+
+        const p = document.createElement('p');
+        p.className = 'para-text';
+        p.dataset.pidx = pIdx;
+        p.innerHTML = decorateParagraphHtml(rawText, chIdx, pIdx);
+
+        row.appendChild(leftZone);
+        row.appendChild(rightZone);
+        row.appendChild(p);
+        col.appendChild(row);
+      });
+
+      // Отрисовка наклеенных стикеров этой главы
+      renderChapterFieldStickers(chIdx);
+      updateBookmarkIcon();
+
+      requestAnimationFrame(() => {
+        if (restoreScrollPct > 0) {
+          const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+          window.scrollTo(0, maxScroll * restoreScrollPct);
+        } else {
+          window.scrollTo(0, 0);
+        }
+      });
+    }
+
+    function decorateParagraphHtml(text, chIdx, pIdx) {
+      let html = escapeHtml(text);
+
+      // 1. Подсветка сохранённых цитат
+      const pQuotes = appState.bookDetails.quotes.filter(q => q.ch === chIdx && q.pIdx === pIdx);
+      pQuotes.forEach(q => {
+        const marker = (appState.settings.customMarkers || []).find(m => m.id === q.markerId) || DEFAULT_MARKERS[0];
+        const escQuote = escapeHtml(q.text);
+        if (html.includes(escQuote)) {
+          html = html.replace(
+            escQuote,
+            `<span class="quote-hl" style="background:${marker.color}38; border-bottom:1.5px solid ${marker.color};" onclick="openQuotesModal()">${escQuote}</span>`
+          );
+        }
+      });
+
+      // 2. Глоссарий с пунктирным подчёркиванием по основе слова
+      (appState.bookDetails.glossary || []).forEach(g => {
+        if (!g.stem || g.stem.length < 3) return;
+        const rx = new RegExp(`(^|[^а-яА-ЯёЁa-zA-Z])(${escapeRegex(g.stem)}[а-яА-ЯёЁa-zA-Z]{0,4})`, 'gi');
+        html = html.replace(rx, (m, p1, word) => {
+          return `${p1}<span class="glossary-term" onclick="event.stopPropagation(); openGlossaryCard('${g.id}')">${word}</span>`;
+        });
+      });
+
+      // 3. Перевёрнутые капельки заметок в конце или после нужного фрагмента
+      const pins = appState.bookDetails.pinNotes.filter(n => n.ch === chIdx && n.pIdx === pIdx);
+      if (pins.length > 0) {
+        const label = pins.length > 1 ? pins.length : '💧';
+        html += `<span class="drop-pin" onclick="event.stopPropagation(); openPinNotesViewer(${chIdx}, ${pIdx})" title="Открыть заметку"><span>${label}</span></span>`;
+      }
+
+      return html;
+    }
+
+    /* ======================== ОТСЛЕЖИВАНИЕ ПРОГРЕССА ЧТЕНИЯ ======================== */
+    window.addEventListener('scroll', () => {
+      if (!document.getElementById('readerScreen').classList.contains('active') || !appState.currentBook) return;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const pct = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      appState.currentBook.scrollPct = pct;
+
+      const idxInList = appState.books.findIndex(b => b.bookId === appState.currentBook.bookId);
+      if (idxInList > -1) {
+        appState.books[idxInList].chapterIdx = appState.currentBook.chapterIdx;
+        appState.books[idxInList].scrollPct = pct;
+      }
+      scheduleCloudSave();
+    });
+
+    function prevChapter() {
+      if (appState.currentBook.chapterIdx > 0) {
+        renderChapter(appState.currentBook.chapterIdx - 1, 0);
+        scheduleCloudSave();
+      }
+    }
+    function nextChapter() {
+      if (appState.currentBook.chapterIdx < appState.parsedChapters.length - 1) {
+        renderChapter(appState.currentBook.chapterIdx + 1, 0);
+        scheduleCloudSave();
+      }
+    }
+
+    function scheduleCloudSave() {
+      clearTimeout(appState.saveTimer);
+      appState.saveTimer = setTimeout(flushCloudSave, 1400);
+    }
+
+    async function flushCloudSave() {
+      if (!appState.currentBook) return;
+      localStorage.setItem('wp_books_cache', JSON.stringify(appState.books));
+      await callGas('saveBookState', {
+        bookId: appState.currentBook.bookId,
+        state: {
+          chapterIdx: appState.currentBook.chapterIdx || 0,
+          scrollPct: appState.currentBook.scrollPct || 0,
+          reviewNote: appState.currentBook.reviewNote || '',
+          ...appState.bookDetails
+        }
+      });
+    }
+
+    /* ======================== ВЫДЕЛЕНИЕ ТЕКСТА: ЦИТАТЫ, КАПЕЛЬКИ, ГЛОССАРИЙ ======================== */
+    let currentSelection = null;
+
+    document.addEventListener('selectionchange', () => {
+      if (!document.getElementById('readerScreen').classList.contains('active')) return;
+      const sel = window.getSelection();
+      const text = sel ? sel.toString().trim() : '';
+      const bar = document.getElementById('selectionBar');
+
+      if (!text || text.length < 2) {
+        bar.classList.remove('show');
+        return;
+      }
+
+      const anchorEl = sel.anchorNode && (sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode);
+      const paraEl = anchorEl ? anchorEl.closest('.para-text') : null;
+      if (!paraEl) {
+        bar.classList.remove('show');
+        return;
+      }
+
+      currentSelection = {
+        text,
+        ch: appState.currentBook.chapterIdx,
+        pIdx: Number(paraEl.dataset.pidx)
+      };
+
+      const swatchBox = document.getElementById('markerSwatches');
+      swatchBox.innerHTML = '';
+      (appState.settings.customMarkers || DEFAULT_MARKERS).forEach(m => {
+        const dot = document.createElement('div');
+        dot.className = 'swatch';
+        dot.style.background = m.color;
+        dot.title = m.name;
+        dot.onclick = () => saveSelectedQuote(m.id);
+        swatchBox.appendChild(dot);
+      });
+
+      bar.classList.add('show');
+    });
+
+    function saveSelectedQuote(markerId) {
+      if (!currentSelection) return;
+      appState.bookDetails.quotes.push({
+        id: 'q_' + Date.now(),
+        ch: currentSelection.ch,
+        pIdx: currentSelection.pIdx,
+        text: currentSelection.text,
+        markerId
+      });
+      window.getSelection().removeAllRanges();
+      document.getElementById('selectionBar').classList.remove('show');
+      renderChapter(appState.currentBook.chapterIdx, appState.currentBook.scrollPct);
+      scheduleCloudSave();
+      tg?.HapticFeedback?.notificationOccurred('success');
+    }
+
+    function openNewMarkerModal() {
+      const palette = ['#E08E9D', '#9E8EC4', '#7FA89E', '#C29B82', '#D4A373', '#8FA8C8', '#B5838D'];
+      openPopup(`
+        <h3 class="sheet-title">Новый цветовой маркер</h3>
+        <input type="text" id="newMarkerName" placeholder="Название (например: Химия героев)" style="margin-bottom:12px;" />
+        <div style="display:flex; gap:10px; justify-content:center; margin-bottom:16px;">
+          ${palette.map((c, i) => `<div class="swatch" data-col="${c}" style="width:30px; height:30px; background:${c}; ${i===0?'outline:2px solid #fff;':''}" onclick="selectNewMarkerColor(this)"></div>`).join('')}
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button class="btn" onclick="closeModal()">Отмена</button>
+          <button class="btn btn-accent" onclick="createCustomMarker()">Создать</button>
+        </div>
+      `);
+    }
+
+    let pickedMarkerColor = '#E08E9D';
+    function selectNewMarkerColor(el) {
+      document.querySelectorAll('#modalContent .swatch').forEach(s => s.style.outline = 'none');
+      el.style.outline = '2px solid #fff';
+      pickedMarkerColor = el.dataset.col;
+    }
+
+    function createCustomMarker() {
+      const name = document.getElementById('newMarkerName').value.trim();
+      if (!name) return;
+      const newM = { id: 'm_' + Date.now(), name, color: pickedMarkerColor };
+      appState.settings.customMarkers.push(newM);
+      localStorage.setItem('wp_settings', JSON.stringify(appState.settings));
+      callGas('saveUserSettings', { settings: { customMarkers: appState.settings.customMarkers } });
+      closeModal();
+      if (currentSelection) saveSelectedQuote(newM.id);
+    }
+
+    /* ======================== ПЕРЕВЁРНУТЫЕ КАПЕЛЬКИ ЗАМЕТОК ======================== */
+    function openAddDropPinModal() {
+      if (!currentSelection) return;
+      const snap = { ...currentSelection };
+      window.getSelection().removeAllRanges();
+      document.getElementById('selectionBar').classList.remove('show');
+
+      openPopup(`
+        <h3 class="sheet-title">💧 Заметка на полях</h3>
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px; font-style:italic;">«${escapeHtml(snap.text.slice(0, 90))}...»</div>
+        <textarea id="dropPinText" rows="4" placeholder="Запиши мысль к этому моменту..."></textarea>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+          <button class="btn" onclick="closeModal()">Отмена</button>
+          <button class="btn btn-accent" onclick="saveDropPin(${snap.ch}, ${snap.pIdx}, '${escapeAttr(snap.text.slice(0, 60))}')">Сохранить капельку</button>
+        </div>
+      `);
+    }
+
+    function saveDropPin(ch, pIdx, snippet) {
+      const text = document.getElementById('dropPinText').value.trim();
+      if (!text) return;
+      appState.bookDetails.pinNotes.push({
+        id: 'pin_' + Date.now(),
+        ch, pIdx, snippet, text
+      });
+      closeModal();
+      renderChapter(ch, appState.currentBook.scrollPct);
+      scheduleCloudSave();
+      tg?.HapticFeedback?.impactOccurred('light');
+    }
+
+    function openPinNotesViewer(ch, pIdx) {
+      const pins = appState.bookDetails.pinNotes.filter(n => n.ch === ch && n.pIdx === pIdx);
+      openPopup(`
+        <h3 class="sheet-title">💧 Заметки к абзацу</h3>
+        ${pins.map(p => `
+          <div style="background:var(--bg-panel); padding:10px 12px; border-radius:12px; margin-bottom:8px; border:1px solid var(--border-soft);">
+            <div style="font-size:14px; white-space:pre-wrap;">${escapeHtml(p.text)}</div>
+            <div style="text-align:right; margin-top:6px;">
+              <button class="btn" style="padding:3px 8px; font-size:11px; color:#ff8a9b;" onclick="deleteDropPin('${p.id}', ${ch}, ${pIdx})">Удалить</button>
+            </div>
+          </div>
+        `).join('')}
+        <div style="text-align:right; margin-top:10px;">
+          <button class="btn btn-accent" onclick="closeModal()">Закрыть</button>
+        </div>
+      `);
+    }
+
+    function deleteDropPin(id, ch, pIdx) {
+      appState.bookDetails.pinNotes = appState.bookDetails.pinNotes.filter(n => n.id !== id);
+      closeModal();
+      renderChapter(ch, appState.currentBook.scrollPct);
+      scheduleCloudSave();
+    }
+
+    /* ======================== УМНЫЙ ГЛОССАРИЙ С ПУНКТИРОМ ======================== */
+    function openAddGlossaryModal() {
+      if (!currentSelection) return;
+      const word = currentSelection.text.split(/\s+/)[0].replace(/[.,!?;:«»"()]/g, '');
+      window.getSelection().removeAllRanges();
+      document.getElementById('selectionBar').classList.remove('show');
+
+      openPopup(`
+        <h3 class="sheet-title">📖 В глоссарий книги</h3>
+        <input type="text" id="glossTerm" value="${escapeAttr(word)}" style="margin-bottom:8px;" />
+        <textarea id="glossNote" rows="3" placeholder="Кто это или что значит термин?"></textarea>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+          <button class="btn" onclick="closeModal()">Отмена</button>
+          <button class="btn btn-accent" onclick="saveGlossaryTerm()">Запомнить</button>
+        </div>
+      `);
+    }
+
+    function saveGlossaryTerm() {
+      const term = document.getElementById('glossTerm').value.trim();
+      const note = document.getElementById('glossNote').value.trim();
+      if (!term || !note) return;
+      const stem = term.length > 4 ? term.slice(0, term.length - 1) : term;
+      appState.bookDetails.glossary.push({
+        id: 'gl_' + Date.now(),
+        term,
+        stem,
+        note
+      });
+      closeModal();
+      renderChapter(appState.currentBook.chapterIdx, appState.currentBook.scrollPct);
+      scheduleCloudSave();
+    }
+
+    function openGlossaryCard(id) {
+      const g = appState.bookDetails.glossary.find(x => x.id === id);
+      if (!g) return;
+      openPopup(`
+        <h3 class="sheet-title">📖 ${escapeHtml(g.term)}</h3>
+        <div style="font-size:14px; line-height:1.5; margin-bottom:14px;">${escapeHtml(g.note)}</div>
+        <div style="display:flex; justify-content:space-between;">
+          <button class="btn" style="color:#ff8a9b;" onclick="deleteGlossary('${g.id}')">Удалить</button>
+          <button class="btn btn-accent" onclick="closeModal()">Понятно</button>
+        </div>
+      `);
+    }
+
+    function deleteGlossary(id) {
+      appState.bookDetails.glossary = appState.bookDetails.glossary.filter(x => x.id !== id);
+      closeModal();
+      renderChapter(appState.currentBook.chapterIdx, appState.currentBook.scrollPct);
+      scheduleCloudSave();
+    }
+
+    /* ======================== ПЕНАЛ СТИКЕРОВ И ПОВОРОТ НА ПОЛЯХ ======================== */
+    async function openStickerModal() {
+      openSheet(`
+        <div class="sheet-title">
+          <span>🧸 Пенал (readnevnik)</span>
+          <button class="btn" onclick="refreshStickerPackFromBot()">↻ Обновить пак</button>
+        </div>
+        <div style="font-size:12px; color:var(--text-muted);">Выбери стикер, затем нажми на левое или правое поле рядом с нужным абзацем.</div>
+        <div id="stickerGridBox" class="sticker-grid"></div>
+      `);
+      renderStickerGrid();
+    }
+
+    async function refreshStickerPackFromBot() {
+      const box = document.getElementById('stickerGridBox');
+      if (box) box.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:20px;">Загружаем свежие стикеры...</div>';
+      const res = await callGas('refreshStickers');
+      if (res && res.ok) {
+        appState.stickers = res.stickers || [];
+        renderStickerGrid();
+      }
+    }
+
+    async function renderStickerGrid() {
+      const box = document.getElementById('stickerGridBox');
+      if (!box) return;
+      box.innerHTML = '';
+
+      if (!appState.stickers.length) {
+        box.innerHTML = '<div style="grid-column:1/-1; color:var(--text-muted); padding:16px; text-align:center;">Стикеры пока не подгружены. Нажми «↻ Обновить пак» или отправь ссылку на стикерпак боту.</div>';
+        return;
+      }
+
+      for (const st of appState.stickers) {
+        const cell = document.createElement('div');
+        cell.className = 'sticker-cell';
+        cell.innerHTML = `<span style="font-size:26px;">${st.emoji || '✨'}</span>`;
+        cell.onclick = () => {
+          appState.activePencilSticker = st;
+          document.getElementById('readerStage').classList.add('sticker-mode');
+          closeModal();
+          tg?.HapticFeedback?.selectionChanged();
+        };
+        box.appendChild(cell);
+
+        loadStickerVisual(st).then(vis => {
+          if (vis && vis.dataUrl) {
+            renderVisualIntoElement(cell, vis, st.emoji);
+          }
+        });
+      }
+    }
+
+    async function loadStickerVisual(st) {
+      if (!st.file_id) return null;
+      if (appState.stickerCache[st.file_id]) return appState.stickerCache[st.file_id];
+
+      const cached = await idb.get('stickers', st.file_id);
+      if (cached) {
+        appState.stickerCache[st.file_id] = cached;
+        return cached;
+      }
+
+      const res = await callGas('getStickerBlob', {
+        fileId: st.file_id,
+        isAnimated: st.is_animated,
+        isVideo: st.is_video
+      });
+      if (res && res.ok && res.sticker) {
+        appState.stickerCache[st.file_id] = res.sticker;
+        await idb.set('stickers', st.file_id, res.sticker);
+        return res.sticker;
+      }
+      return null;
+    }
+
+    function renderVisualIntoElement(el, vis, fallbackEmoji) {
+      el.innerHTML = '';
+      if (vis.isVideo) {
+        const v = document.createElement('video');
+        v.src = vis.dataUrl;
+        v.autoplay = true; v.loop = true; v.muted = true; v.playsInline = true;
+        el.appendChild(v);
+      } else if (vis.isAnimated && window.pako && window.lottie) {
+        try {
+          const b64 = vis.dataUrl.split(',')[1];
+          const raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+          const jsonStr = new TextDecoder('utf-8').decode(window.pako.inflate(raw));
+          const animData = JSON.parse(jsonStr);
+          const box = document.createElement('div');
+          box.className = 'lottie-box';
+          el.appendChild(box);
+          window.lottie.loadAnimation({ container: box, renderer: 'svg', loop: true, autoplay: true, animationData: animData });
+        } catch (e) {
+          el.innerHTML = `<span class="emoji-fallback">${fallbackEmoji || '✨'}</span>`;
+        }
+      } else {
+        const img = document.createElement('img');
+        img.src = vis.dataUrl;
+        el.appendChild(img);
+      }
+    }
+
+    function handleMarginTap(e, pIdx, side) {
+      if (!appState.activePencilSticker) return;
+      const st = appState.activePencilSticker;
+      const randomTilt = Math.floor(Math.random() * 17) - 8; // живой наклон -8..+8°
+      const newFieldSt = {
+        id: 'fst_' + Date.now(),
+        ch: appState.currentBook.chapterIdx,
+        pIdx,
+        side,
+        offsetY: 0,
+        angle: randomTilt,
+        size: 56,
+        file_id: st.file_id,
+        emoji: st.emoji || '✨',
+        is_animated: st.is_animated,
+        is_video: st.is_video
+      };
+
+      appState.bookDetails.stickers.push(newFieldSt);
+      appState.activePencilSticker = null;
+      document.getElementById('readerStage').classList.remove('sticker-mode');
+
+      renderChapterFieldStickers(appState.currentBook.chapterIdx);
+      selectFieldSticker(newFieldSt.id);
+      scheduleCloudSave();
+      tg?.HapticFeedback?.impactOccurred('medium');
+    }
+
+    function renderChapterFieldStickers(chIdx) {
+      document.querySelectorAll('.field-sticker').forEach(el => el.remove());
+      const list = (appState.bookDetails.stickers || []).filter(s => s.ch === chIdx);
+
+      list.forEach(s => {
+        const row = document.querySelector(`.para-row[data-pidx="${s.pIdx}"]`);
+        if (!row) return;
+
+        const el = document.createElement('div');
+        el.className = 'field-sticker' + (appState.selectedFieldStickerId === s.id ? ' selected' : '');
+        el.dataset.fstid = s.id;
+        el.style.width = s.size + 'px';
+        el.style.height = s.size + 'px';
+        el.style.top = s.offsetY + 'px';
+        el.style.transform = `rotate(${s.angle}deg)`;
+        if (s.side === 'left') {
+          el.style.right = 'calc(100% + 6px)';
+        } else {
+          el.style.left = 'calc(100% + 6px)';
+        }
+        el.innerHTML = `<span class="emoji-fallback">${s.emoji || '✨'}</span>`;
+        el.onclick = (e) => {
+          e.stopPropagation();
+          selectFieldSticker(s.id);
+        };
+        row.appendChild(el);
+
+        loadStickerVisual(s).then(vis => {
+          if (vis && vis.dataUrl) renderVisualIntoElement(el, vis, s.emoji);
+        });
+      });
+    }
+
+    function selectFieldSticker(id) {
+      appState.selectedFieldStickerId = id;
+      const st = appState.bookDetails.stickers.find(x => x.id === id);
+      if (!st) return;
+
+      document.querySelectorAll('.field-sticker').forEach(el => {
+        el.classList.toggle('selected', el.dataset.fstid === id);
+      });
+
+      document.getElementById('stickerAngleSlider').value = st.angle;
+      document.getElementById('angleVal').textContent = st.angle + '°';
+      document.getElementById('stickerYSlider').value = st.offsetY;
+      document.getElementById('stickerScaleSlider').value = st.size;
+      document.getElementById('stickerControls').classList.add('show');
+    }
+
+    function updateSelectedSticker(prop, val) {
+      const st = appState.bookDetails.stickers.find(x => x.id === appState.selectedFieldStickerId);
+      if (!st) return;
+      st[prop] = Number(val);
+      if (prop === 'angle') document.getElementById('angleVal').textContent = val + '°';
+      renderChapterFieldStickers(appState.currentBook.chapterIdx);
+      scheduleCloudSave();
+    }
+
+    function flipStickerSide() {
+      const st = appState.bookDetails.stickers.find(x => x.id === appState.selectedFieldStickerId);
+      if (!st) return;
+      st.side = st.side === 'left' ? 'right' : 'left';
+      renderChapterFieldStickers(appState.currentBook.chapterIdx);
+      scheduleCloudSave();
+    }
+
+    function deleteSelectedSticker() {
+      appState.bookDetails.stickers = appState.bookDetails.stickers.filter(x => x.id !== appState.selectedFieldStickerId);
+      deselectSticker();
+      renderChapterFieldStickers(appState.currentBook.chapterIdx);
+      scheduleCloudSave();
+    }
+
+    function deselectSticker() {
+      appState.selectedFieldStickerId = null;
+      document.querySelectorAll('.field-sticker').forEach(el => el.classList.remove('selected'));
+      document.getElementById('stickerControls').classList.remove('show');
+    }
+
+    /* ======================== БЛОКНОТ ОТЗЫВА (ВЫДВИЖНОЙ ЭКРАН) ======================== */
+    function openReviewNotepad() {
+      const b = appState.currentBook;
+      if (!b) return;
+      openSheet(`
+        <div class="sheet-title">
+          <span>📝 Блокнот отзыва</span>
+          <button class="btn btn-accent" onclick="copyReviewText()">Скопировать</button>
+        </div>
+        <div class="tag-row">
+          <button class="chip" onclick="appendReviewTag('\\n✨ Вайб и атмосфера: ')">+ Вайб</button>
+          <button class="chip" onclick="appendReviewTag('\\n💚 Что зацепило: ')">+ Плюсы</button>
+          <button class="chip" onclick="appendReviewTag('\\n🚩 Вопросы / минусы: ')">+ Минусы</button>
+          <button class="chip" onclick="appendReviewTag('\\n💞 Персонажи и химия: ')">+ Герои</button>
+          <button class="chip" style="border-color:var(--accent);" onclick="pullQuotesIntoReview()">↓ Подтянуть цитаты</button>
+        </div>
+        <textarea id="reviewTextarea" rows="11" placeholder="Записывай сюда мысли для будущего отзыва по ходу чтения..." oninput="onReviewInput(this.value)">${escapeHtml(b.reviewNote || '')}</textarea>
+      `);
+    }
+
+    function onReviewInput(val) {
+      if (!appState.currentBook) return;
+      appState.currentBook.reviewNote = val;
+      const inList = appState.books.find(x => x.bookId === appState.currentBook.bookId);
+      if (inList) inList.reviewNote = val;
+      scheduleCloudSave();
+    }
+
+    function appendReviewTag(snippet) {
+      const ta = document.getElementById('reviewTextarea');
+      if (!ta) return;
+      ta.value += snippet;
+      ta.focus();
+      onReviewInput(ta.value);
+    }
+
+    function pullQuotesIntoReview() {
+      const ta = document.getElementById('reviewTextarea');
+      if (!ta) return;
+      const quotes = appState.bookDetails.quotes || [];
+      if (!quotes.length) {
+        alert('Пока нет сохранённых цитат в этой книге.');
+        return;
+      }
+      const markers = appState.settings.customMarkers || DEFAULT_MARKERS;
+      let block = '\n\n--- Выбранные цитаты ---\n';
+      markers.forEach(m => {
+        const list = quotes.filter(q => q.markerId === m.id);
+        if (list.length) {
+          block += `\n[${m.name}]\n` + list.map(q => `«${q.text}»`).join('\n') + '\n';
+        }
+      });
+      ta.value += block;
+      onReviewInput(ta.value);
+    }
+
+    function copyReviewText() {
+      const ta = document.getElementById('reviewTextarea');
+      if (!ta) return;
+      navigator.clipboard.writeText(ta.value);
+      tg?.HapticFeedback?.notificationOccurred('success');
+      alert('Черновик отзыва скопирован!');
+    }
+
+    /* ======================== ОГЛАВЛЕНИЕ С КАРДИОГРАММОЙ И ЦИТАТЫ ======================== */
+    function openTocModal() {
+      const cur = appState.currentBook.chapterIdx || 0;
+      const markers = appState.settings.customMarkers || DEFAULT_MARKERS;
+
+      const itemsHtml = appState.parsedChapters.map((ch, idx) => {
+        const chQuotes = appState.bookDetails.quotes.filter(q => q.ch === idx);
+        const chPins = appState.bookDetails.pinNotes.filter(n => n.ch === idx);
+        const chStickers = appState.bookDetails.stickers.filter(s => s.ch === idx);
+
+        const dots = [
+          ...chQuotes.map(q => {
+            const m = markers.find(x => x.id === q.markerId) || markers[0];
+            return `<span class="cardio-dot" style="background:${m.color}" title="${escapeAttr(m.name)}"></span>`;
+          }),
+          ...chPins.map(() => `<span style="font-size:11px;">💧</span>`),
+          ...chStickers.map(s => `<span style="font-size:12px;">${s.emoji || '✨'}</span>`)
+        ].join('');
+
+        return `
+          <div class="toc-item ${idx === cur ? 'current' : ''}" onclick="closeModal(); renderChapter(${idx}, 0); scheduleCloudSave();">
+            <div style="font-size:14px; font-weight:600;">${idx + 1}. ${escapeHtml(ch.title)}</div>
+            <div class="cardiogram-bar">${dots || '<span style="font-size:11px; color:var(--text-muted);">спокойная глава</span>'}</div>
+          </div>`;
+      }).join('');
+
+      openSheet(`
+        <div class="sheet-title"><span>📑 Оглавление и кардиограмма</span></div>
+        ${itemsHtml}
+      `);
+    }
+
+    function openQuotesModal() {
+      const quotes = appState.bookDetails.quotes || [];
+      const markers = appState.settings.customMarkers || DEFAULT_MARKERS;
+
+      const listHtml = quotes.length
+        ? quotes.map(q => {
+            const m = markers.find(x => x.id === q.markerId) || markers[0];
+            return `
+              <div style="background:var(--bg-panel); border-left:3px solid ${m.color}; padding:10px 12px; border-radius:10px; margin-bottom:10px;">
+                <div style="font-size:11px; color:${m.color}; font-weight:600; margin-bottom:4px;">${escapeHtml(m.name)} · Глава ${q.ch + 1}</div>
+                <div style="font-size:14px; font-style:italic;">«${escapeHtml(q.text)}»</div>
+              </div>`;
+          }).join('')
+        : '<div style="color:var(--text-muted); text-align:center; padding:24px;">Выдели любой красивый фрагмент текста в книге, чтобы сохранить цитату.</div>';
+
+      openSheet(`
+        <div class="sheet-title"><span>💬 Цитаты книги (${quotes.length})</span></div>
+        ${listHtml}
+      `);
+    }
+
+    function toggleBookmark() {
+      const ch = appState.currentBook.chapterIdx || 0;
+      const idx = appState.bookDetails.bookmarks.findIndex(b => b.ch === ch);
+      if (idx > -1) {
+        appState.bookDetails.bookmarks.splice(idx, 1);
+      } else {
+        appState.bookDetails.bookmarks.push({ ch, scrollPct: appState.currentBook.scrollPct || 0 });
+      }
+      updateBookmarkIcon();
+      scheduleCloudSave();
+      tg?.HapticFeedback?.impactOccurred('light');
+    }
+
+    function updateBookmarkIcon() {
+      const ch = appState.currentBook?.chapterIdx || 0;
+      const has = (appState.bookDetails.bookmarks || []).some(b => b.ch === ch);
+      const btn = document.getElementById('bookmarkBtn');
+      if (btn) btn.style.borderColor = has ? 'var(--accent)' : 'var(--border-soft)';
+    }
+
+    /* ======================== НАСТРОЙКИ ТЕМЫ, БУМАГИ И РЕДАКТОР ОБЛОЖКИ ======================== */
+    function openThemeModal() {
+      const s = appState.settings;
+      const themes = [
+        { id: 'bordeaux', name: 'Пыльное бордо', bg: '#231418', ac: '#C77E8C' },
+        { id: 'charcoal', name: 'Полуночный уголь', bg: '#161618', ac: '#9A98A1' },
+        { id: 'plum',     name: 'Тёмная слива', bg: '#1C1826', ac: '#9E8EC4' },
+        { id: 'sage',     name: 'Ночной шалфей', bg: '#151F1D', ac: '#7FA89E' },
+        { id: 'chocolate',name: 'Горький шоколад', bg: '#1F1916', ac: '#C29B82' }
+      ];
+
+      openSheet(`
+        <div class="sheet-title"><span>🎨 Темы, бумага и поля</span></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px;">
+          ${themes.map(t => `
+            <button class="btn" style="justify-content:flex-start; ${s.theme===t.id?'border-color:var(--accent);':''}" onclick="updateSetting('theme', '${t.id}')">
+              <span style="width:16px; height:16px; border-radius:50%; background:${t.bg}; border:2px solid ${t.ac};"></span>
+              ${t.name}
+            </button>
+          `).join('')}
+        </div>
+        <div class="ctrl-row" style="margin-bottom:10px;">
+          <span>Размер шрифта</span>
+          <input type="range" min="14" max="24" value="${s.fontSize || 17}" oninput="updateSetting('fontSize', Number(this.value))" />
+        </div>
+        <div class="ctrl-row" style="margin-bottom:10px;">
+          <span>Ширина колонки (поля под стикеры)</span>
+          <input type="range" min="62" max="92" value="${s.colWidth || 78}" oninput="updateSetting('colWidth', Number(this.value))" />
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-top:8px;">
+          <input type="checkbox" ${s.paperTexture !== false ? 'checked' : ''} onchange="updateSetting('paperTexture', this.checked)" />
+          Матовая текстура бумаги
+        </label>
+      `);
+    }
+
+    function updateSetting(key, val) {
+      appState.settings[key] = val;
+      localStorage.setItem('wp_settings', JSON.stringify(appState.settings));
+      applyVisualSettings();
+      callGas('saveUserSettings', { settings: { [key]: val } });
+    }
+
+    function openEditBookModal(bookId) {
+      const b = appState.books.find(x => x.bookId === bookId);
+      if (!b) return;
+      openPopup(`
+        <h3 class="sheet-title">✏️ Визуал книги</h3>
+        <input type="text" id="editBookTitle" value="${escapeAttr(b.title)}" placeholder="Название" style="margin-bottom:8px;" />
+        <input type="text" id="editBookAuthor" value="${escapeAttr(b.author)}" placeholder="Автор" style="margin-bottom:10px;" />
+        <label class="btn" style="width:100%; justify-content:center; margin-bottom:14px;">
+          🖼️ Выбрать новую обложку из галереи
+          <input type="file" id="editCoverFile" accept="image/*" hidden />
+        </label>
+        <div style="display:flex; justify-content:space-between;">
+          <button class="btn" style="color:#ff8a9b;" onclick="confirmDeleteBook('${bookId}')">Удалить книгу</button>
+          <div style="display:flex; gap:6px;">
+            <button class="btn" onclick="closeModal()">Отмена</button>
+            <button class="btn btn-accent" onclick="saveEditedBook('${bookId}')">Сохранить</button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function saveEditedBook(bookId) {
+      const title = document.getElementById('editBookTitle').value.trim();
+      const author = document.getElementById('editBookAuthor').value.trim();
+      const fileInput = document.getElementById('editCoverFile');
+      let coverData;
+
+      if (fileInput && fileInput.files && fileInput.files[0]) {
+        coverData = await compressImageToDataUrl(fileInput.files[0], 380, 0.8);
+      }
+
+      const b = appState.books.find(x => x.bookId === bookId);
+      if (b) {
+        if (title) b.title = title;
+        if (author) b.author = author;
+        if (coverData) b.coverData = coverData;
+      }
+      localStorage.setItem('wp_books_cache', JSON.stringify(appState.books));
+      closeModal();
+      renderShelf();
+
+      const res = await callGas('updateBookMeta', { bookId, title, author, coverData });
+      if (res && res.ok && res.coverData && b) {
+        b.coverData = res.coverData;
+      }
+    }
+
+    async function confirmDeleteBook(bookId) {
+      if (!confirm('Удалить книгу и все её заметки?')) return;
+      appState.books = appState.books.filter(x => x.bookId !== bookId);
+      localStorage.setItem('wp_books_cache', JSON.stringify(appState.books));
+      closeModal();
+      renderShelf();
+      await callGas('deleteBook', { bookId });
+    }
+
+    /* ======================== УТИЛИТЫ UI ======================== */
+    function openSheet(html) {
+      const box = document.getElementById('modalContent');
+      box.className = 'bottom-sheet';
+      box.innerHTML = `<div class="sheet-handle"></div>` + html;
+      document.getElementById('modalBackdrop').classList.add('open');
+    }
+
+    function openPopup(html) {
+      const box = document.getElementById('modalContent');
+      box.className = 'popup-card';
+      box.innerHTML = html;
+      document.getElementById('modalBackdrop').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+    }
+
+    function compressImageToDataUrl(file, maxW, quality) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = URL.createObjectURL(file);
+      });
+    }
+
+    function arrayBufferToBase64(buffer) {
+      let binary = '';
+      const bytes = new Uint8Array(buffer);
+      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary);
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+    function escapeAttr(s) {
+      return String(s || '').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function escapeRegex(s) {
+      return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+  </script>
+</body>
+</html>
