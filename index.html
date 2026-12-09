@@ -513,7 +513,7 @@
         <button class="btn btn-icon" onclick="openThemeModal()" title="Темы и бумага">🎨</button>
         <label class="btn btn-accent" style="margin:0;">
           + Книга
-          <input type="file" id="localBookInput" accept=".fb2,.epub,.txt" hidden onchange="handleLocalFileUpload(event)" />
+          <input type="file" id="localBookInput" hidden onchange="handleLocalFileUpload(event)" />
         </label>
       </div>
     </div>
@@ -932,6 +932,16 @@
       let author = 'Неизвестный автор';
       let coverData = '';
       let chapters = [];
+
+            if (lower.endsWith('.zip') && !lower.endsWith('.epub')) {
+        const zip = await JSZip.loadAsync(bytes);
+        const innerName = Object.keys(zip.files).find(n => /\.(fb2|epub|txt)$/i.test(n) && !zip.files[n].dir);
+        if (innerName) {
+          const innerB64 = await zip.file(innerName).async('base64');
+          return parseBookFromBase64(innerB64, innerName);
+        }
+            }
+      
 
       if (lower.endsWith('.epub')) {
         const zip = await JSZip.loadAsync(bytes);
